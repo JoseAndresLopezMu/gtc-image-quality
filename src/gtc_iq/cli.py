@@ -14,6 +14,7 @@ from astropy.io import fits
 from gtc_iq.archive import read_archive_csv, select_block
 from gtc_iq.config import load_config
 from gtc_iq.fetch import fetch_all
+from gtc_iq.field import StarShape, field_shape
 from gtc_iq.headers import HeaderError, parse_header
 from gtc_iq.manifest import (
     ManifestEntry,
@@ -25,7 +26,14 @@ from gtc_iq.manifest import (
 from gtc_iq.measure import measure_frame
 from gtc_iq.preprocess import prepare_raw
 from gtc_iq.qc import FrameQCInput, apply_rules
-from gtc_iq.report import read_qc, read_records, save_thumbnail, write_report
+from gtc_iq.report import (
+    FIELD_FIELDS,
+    read_field,
+    read_qc,
+    read_records,
+    save_thumbnail,
+    write_report,
+)
 
 app = typer.Typer(help="Measure image quality of GTC OSIRIS+ frames.", no_args_is_help=True)
 
@@ -286,6 +294,70 @@ def qc(
     typer.echo(f"{len(flagged)}/{len(results)} frames flagged, written to {out}")
 
 
+def read_star_shapes(path: Path) -> dict[int, list[StarShape]]:
+    shapes: dict[int, list[StarShape]] = {}
+    with path.open(encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            shapes.setdefault(int(row["product_id"]), []).append(
+                StarShape(
+                    float(row["x"]),
+                    float(row["y"]),
+                    float(row["fwhm_px"]),
+                    float(row["ellipticity_fit"]),
+                    float(row["theta_rad"]),
+                )
+            )
+    return shapes
+
+
+@app.command()
+def field(
+    stars: Annotated[Path, typer.Option(help="Per-star CSV written by measure --stars")],
+    frames: Annotated[Path, typer.Option(help="Per-frame CSV written by measure")],
+    qc: Annotated[Path, typer.Option(help="QC CSV written by qc")],
+    data: Annotated[Path, typer.Option(help="Raw frames, for the rotator and pointing keys")],
+    out: Annotated[Path, typer.Option(help="Per-frame field CSV to write")],
+) -> None:
+    """Shape of the stars across the field of each frame (SPEC 5.6)."""
+    shapes = read_star_shapes(stars)
+    records, _ = read_records(frames, read_qc(qc))
+    rows: list[dict[str, object]] = []
+    for record in sorted(records, key=lambda r: r.product_id):
+        path = data / f"raw_{record.product_id}.fits.gz"
+        if record.product_id not in shapes or not path.exists():
+            continue
+        header = parse_header(fits.getheader(path))
+        trim = header.trim_section
+        center = ((trim.x1 - trim.x0) / 2, (trim.y1 - trim.y0) / 2)
+        shape = field_shape(shapes[record.product_id], center)
+        if shape is None:
+            continue
+        scale = header.pixel_scale_arcsec
+        rows.append(
+            {
+                "product_id": record.product_id,
+                "night": record.night.isoformat(),
+                "filter": record.filter,
+                "passed": record.passed,
+                **{
+                    key: value
+                    for key, value in asdict(shape).items()
+                    if key not in {"fwhm_inner_px", "fwhm_outer_px"}
+                },
+                "fwhm_inner_arcsec": shape.fwhm_inner_px * scale,
+                "fwhm_outer_arcsec": shape.fwhm_outer_px * scale,
+                "hours_into_night": record.hours_into_night,
+                "rotator_deg": header.rotator_deg,
+                "parallactic_deg": header.parallactic_deg,
+                "wind_speed_ms": header.wind_speed_ms,
+                "elevation_deg": header.elevation_deg,
+                "exptime_s": header.exptime_s,
+            }
+        )
+    _write_csv(out, FIELD_FIELDS, rows)
+    typer.echo(f"{len(rows)} frames with at least 50 stars, written to {out}")
+
+
 @app.command()
 def report(
     frames: Annotated[Path, typer.Option(help="Per-frame CSV written by measure")],
@@ -295,6 +367,12 @@ def report(
     out: Annotated[Path, typer.Option(help="Directory for report.md and the figures")],
     data: Annotated[
         Path | None, typer.Option(help="Raw frames, for thumbnails of the flagged frames")
+    ] = None,
+    field: Annotated[
+        Path | None, typer.Option("--field", help="Field CSV written by field (SPEC 5.6)")
+    ] = None,
+    stars: Annotated[
+        Path | None, typer.Option(help="Per-star CSV, for the ellipticity vector maps")
     ] = None,
 ) -> None:
     """Write the Markdown report with the airmass and wavelength analysis (SPEC 5.5 and 8)."""
@@ -327,5 +405,7 @@ def report(
         sha256_of(manifest),
         version("gtc-image-quality"),
         thumbnails,
+        read_field(field) if field is not None else None,
+        read_star_shapes(stars) if stars is not None else None,
     )
     typer.echo(f"{len(records)} frames in the report, written to {path}")

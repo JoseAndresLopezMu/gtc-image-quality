@@ -5,7 +5,8 @@ import numpy as np
 
 from gtc_iq.analysis import FrameRecord
 from gtc_iq.config import QCConfig
-from gtc_iq.report import QCRow, Unmeasured, save_thumbnail, write_report
+from gtc_iq.field import StarShape
+from gtc_iq.report import FieldRow, QCRow, Unmeasured, save_thumbnail, write_report
 
 START = datetime(2025, 7, 20, 0, 30)
 
@@ -87,3 +88,62 @@ def test_thumbnail(tmp_path: Path) -> None:
     image = np.random.default_rng(0).normal(100, 5, (600, 400))
     save_thumbnail(image, "5: high_ellipticity", tmp_path / "thumb.png")
     assert (tmp_path / "thumb.png").read_bytes().startswith(b"\x89PNG")
+
+
+def _field_rows() -> list[FieldRow]:
+    rows = []
+    for i in range(6):
+        night = "2025-07-19" if i < 3 else "2025-07-28"
+        rows.append(
+            FieldRow(
+                product_id=100 + i,
+                night=night,
+                filter="Sloan_i",
+                passed=True,
+                n_stars=60 + i,
+                coherent_e=0.05 + 0.01 * i,
+                angle_deg=40.0 + i,
+                coherence=0.8,
+                radial=0.0,
+                fwhm_gradient=0.02,
+                gradient_low=0.0,
+                gradient_high=0.04,
+                fwhm_inner_arcsec=1.0,
+                fwhm_outer_arcsec=1.02,
+                hours_into_night=12.5 + 0.1 * i,
+                rotator_deg=-80.0 + i,
+                parallactic_deg=10.0 + i,
+                wind_speed_ms=5.0 + i,
+                elevation_deg=50.0,
+                exptime_s=100.0,
+            )
+        )
+    return rows
+
+
+def test_field_section_is_deterministic(tmp_path: Path) -> None:
+    frames = _frames()
+    stars = {
+        r.product_id: [StarShape(10.0 * k, 5.0 * k, 4.0, 0.1, 0.5) for k in range(60)]
+        for r in _field_rows()
+    }
+    texts = []
+    for name in ("a", "b"):
+        path = write_report(
+            tmp_path / name,
+            frames,
+            [],
+            _qc(frames),
+            QCConfig(),
+            "",
+            "abc",
+            "0.1.0",
+            field=_field_rows(),
+            field_stars=stars,
+        )
+        texts.append(path.read_text(encoding="utf-8"))
+    assert texts[0] == texts[1]
+    assert "## Forma de las estrellas en el campo" in texts[0]
+    assert "| fijo en el detector" in texts[0]
+    for figure in ("field_maps.png", "field_angles.png"):
+        assert (tmp_path / "a" / figure).read_bytes() == (tmp_path / "b" / figure).read_bytes()

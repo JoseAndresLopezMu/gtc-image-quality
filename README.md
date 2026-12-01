@@ -15,10 +15,13 @@ Se midieron 132 fotogramas crudos de OSIRIS+ en Sloan i y z de cuatro noches de 
 - **Masa de aire.** Entre noches, la FWHM crece con la masa de aire con pendientes de 0,74 (Sloan i, intervalo del 95 % de 0,60 a 0,88) y 0,49 (Sloan z, de 0,26 a 0,72), compatibles con el 0,6 de la teoría de la turbulencia. Dentro de una misma noche la turbulencia cambia más que lo que cambia la masa de aire, y la pendiente no se puede medir. Con solo cuatro noches no se puede separar la masa de aire de la turbulencia de cada noche.
 - **Longitud de onda.** La teoría predice que la FWHM en z sea un 4,5 % menor que en i. Con 28 parejas de fotogramas tomados casi a la vez, el cociente z/i es 1,022 ± 0,018: no se ve ese efecto. Queda como pregunta abierta (bitácora, paso 5).
 - **Condiciones.** La FWHM se correlaciona con la velocidad del viento en Sloan i (ρ = 0,76), pero lo arrastra una sola noche con poco viento y la mejor FWHM. Es un análisis exploratorio: con pocas noches no permite hablar de causas, pero muestra cómo se haría con el histórico del telescopio.
+- **Forma en el campo.** En los 76 fotogramas con al menos 50 estrellas, las estrellas están estiradas en la misma dirección en todo el campo (coherencia de 0,6 a 0,97 por noche y filtro), sin patrón radial (−0,04 a 0,13) y con la FWHM casi igual en el centro y en el borde. La dirección es estable dentro de cada noche y la misma en Sloan i y z, pero cambia de una noche a otra y no queda fija ni en el detector ni en el marco del telescopio. Es compatible con el seguimiento o el guiado de cada noche y no con una aberración óptica fija. Con tres noches es una hipótesis, no un diagnóstico.
 
 ![FWHM frente a masa de aire](docs/img/fwhm_airmass.png)
 
 ![FWHM y masa de aire a lo largo de cada noche](docs/img/fwhm_time.png)
+
+![Vectores de elipticidad en el campo: un fotograma por noche](docs/img/field_maps.png)
 
 ## Uso
 
@@ -30,8 +33,11 @@ uv run gtc-iq fetch   --manifest data/manifest.csv --data data/raw      # unos 9
 uv run gtc-iq measure --manifest data/manifest.csv --data data/raw --out results/frames.csv \
                       --stars results/stars.csv --jobs 8
 uv run gtc-iq qc      --frames results/frames.csv --config config.yaml --out results/qc.csv
+uv run gtc-iq field   --stars results/stars.csv --frames results/frames.csv --qc results/qc.csv \
+                      --data data/raw --out results/field.csv
 uv run gtc-iq report  --frames results/frames.csv --qc results/qc.csv --config config.yaml \
-                      --manifest data/manifest.csv --data data/raw --out reports/
+                      --manifest data/manifest.csv --data data/raw --out reports/ \
+                      --field results/field.csv --stars results/stars.csv
 ```
 
 El informe queda en `reports/report.md`. El panel se prepara con `uv run python space/build.py --out <carpeta>`: copia las tablas y las figuras (nunca los FITS) y genera un Space estático que ejecuta `space/app.py` en el navegador con stlite. Con el mismo manifiesto, el informe sale idéntico byte a byte. Para usar otros bloques del archivo, `gtc-iq manifest` construye el manifiesto a partir del CSV que exporta el formulario de búsqueda (sección 8 de la SPEC).
@@ -48,7 +54,7 @@ El informe queda en `reports/report.md`. El panel se prepara con `uv run python 
 
 **Honestidad con los resultados.** Los resultados que no salen como dice la teoría (la pendiente dentro de cada noche, el cociente entre filtros) se muestran con su intervalo y se dejan como preguntas abiertas, sin forzar una explicación.
 
-**Ingeniería.** Python 3.12 con uv, astropy y photutils, typer, pydantic y matplotlib. Tipado estricto con mypy, ruff y 86 tests sin red ni ficheros reales, todo en CI. Los FITS no se versionan: un manifiesto con la URL y el SHA-256 de cada producto permite reproducir exactamente los mismos datos.
+**Ingeniería.** Python 3.12 con uv, astropy y photutils, typer, pydantic y matplotlib. Tipado estricto con mypy, ruff y 98 tests sin red ni ficheros reales, todo en CI. Los FITS no se versionan: un manifiesto con la URL y el SHA-256 de cada producto permite reproducir exactamente los mismos datos.
 
 ## Limitaciones
 

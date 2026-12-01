@@ -21,6 +21,7 @@ import numpy as np
 from astropy.visualization import ZScaleInterval
 from matplotlib.figure import Figure
 from numpy.typing import NDArray
+from scipy import stats
 
 from gtc_iq.analysis import (
     AIRMASS_EXPONENT,
@@ -37,6 +38,14 @@ from gtc_iq.analysis import (
     zenith_fwhm,
 )
 from gtc_iq.config import QCConfig
+from gtc_iq.field import (
+    FrameAngle,
+    FrameModel,
+    StarShape,
+    axial_mean_deg,
+    axial_spread_deg,
+    compare_frames,
+)
 
 COLOURS = {"Sloan_i": "tab:orange", "Sloan_z": "tab:red"}
 MARKERS = ["o", "s", "^", "D", "v", "P"]
@@ -279,6 +288,271 @@ def _correlation_section(items: Sequence[Correlation]) -> list[str]:
     return lines
 
 
+FIELD_FIELDS = [
+    "product_id",
+    "night",
+    "filter",
+    "passed",
+    "n_stars",
+    "coherent_e",
+    "angle_deg",
+    "coherence",
+    "radial",
+    "fwhm_gradient",
+    "gradient_low",
+    "gradient_high",
+    "fwhm_inner_arcsec",
+    "fwhm_outer_arcsec",
+    "hours_into_night",
+    "rotator_deg",
+    "parallactic_deg",
+    "wind_speed_ms",
+    "elevation_deg",
+    "exptime_s",
+]
+
+
+@dataclass(frozen=True)
+class FieldRow:
+    """One line of field.csv (SPEC 5.6)."""
+
+    product_id: int
+    night: str
+    filter: str
+    passed: bool
+    n_stars: int
+    coherent_e: float
+    angle_deg: float
+    coherence: float
+    radial: float
+    fwhm_gradient: float
+    gradient_low: float
+    gradient_high: float
+    fwhm_inner_arcsec: float
+    fwhm_outer_arcsec: float
+    hours_into_night: float
+    rotator_deg: float | None
+    parallactic_deg: float | None
+    wind_speed_ms: float | None
+    elevation_deg: float | None
+    exptime_s: float
+
+
+def read_field(path: Path) -> list[FieldRow]:
+    with path.open(encoding="utf-8") as handle:
+        return [
+            FieldRow(
+                product_id=int(r["product_id"]),
+                night=r["night"],
+                filter=r["filter"],
+                passed=r["passed"] == "True",
+                n_stars=int(r["n_stars"]),
+                coherent_e=float(r["coherent_e"]),
+                angle_deg=float(r["angle_deg"]),
+                coherence=float(r["coherence"]),
+                radial=float(r["radial"]),
+                fwhm_gradient=float(r["fwhm_gradient"]),
+                gradient_low=float(r["gradient_low"]),
+                gradient_high=float(r["gradient_high"]),
+                fwhm_inner_arcsec=float(r["fwhm_inner_arcsec"]),
+                fwhm_outer_arcsec=float(r["fwhm_outer_arcsec"]),
+                hours_into_night=float(r["hours_into_night"]),
+                rotator_deg=_float(r["rotator_deg"]),
+                parallactic_deg=_float(r["parallactic_deg"]),
+                wind_speed_ms=_float(r["wind_speed_ms"]),
+                elevation_deg=_float(r["elevation_deg"]),
+                exptime_s=float(r["exptime_s"]),
+            )
+            for r in csv.DictReader(handle)
+        ]
+
+
+def plot_field_maps(
+    rows: Sequence[FieldRow], stars: dict[int, list[StarShape]], path: Path
+) -> list[int]:
+    """Ellipticity vectors of the frame with most stars of each night. Returns the frames."""
+    chosen: list[FieldRow] = []
+    for night in sorted({r.night for r in rows}):
+        candidates = [r for r in rows if r.night == night and r.product_id in stars]
+        if candidates:
+            chosen.append(max(candidates, key=lambda r: (r.n_stars, -r.product_id)))
+    fig, axes = plt.subplots(1, max(1, len(chosen)), figsize=(5 * max(1, len(chosen)), 5))
+    axes_list = np.atleast_1d(axes)
+    scale = 800  # pixels per unit of ellipticity
+    most = 400  # stars drawn per panel, evenly taken, so the vectors stay readable
+    for ax, row in zip(axes_list, chosen, strict=False):
+        shapes = stars[row.product_id]
+        shapes = shapes[:: max(1, len(shapes) // most)]
+        x = np.array([s.x for s in shapes])
+        y = np.array([s.y for s in shapes])
+        e = np.array([s.ellipticity for s in shapes])
+        th = np.array([s.theta_rad for s in shapes])
+        u, v = e * np.cos(th) * scale, e * np.sin(th) * scale
+        ax.quiver(
+            x,
+            y,
+            u,
+            v,
+            angles="xy",
+            scale_units="xy",
+            scale=1,
+            headwidth=0,
+            headlength=0,
+            headaxislength=0,
+            pivot="middle",
+            width=0.003,
+            color="tab:blue",
+        )
+        ax.set_aspect("equal")
+        ax.set_title(
+            f"{row.night} · {row.product_id} ({row.filter})\n"
+            f"{row.n_stars} estrellas · e coherente {row.coherent_e:.3f} · "
+            f"{row.angle_deg:.0f}°"
+        )
+        ax.set_xlabel("x (px)")
+        ax.set_ylabel("y (px)")
+    for ax in axes_list[len(chosen) :]:
+        ax.axis("off")
+    fig.suptitle(f"Vectores de elipticidad (un segmento de e = 0,1 mide {0.1 * scale:.0f} px)")
+    _save(fig, path)
+    return [r.product_id for r in chosen]
+
+
+def plot_field_angles(rows: Sequence[FieldRow], path: Path) -> None:
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    markers = {
+        name: MARKERS[i % len(MARKERS)] for i, name in enumerate(sorted(FILTER_WAVELENGTH_NM))
+    }
+    for i, night in enumerate(sorted({r.night for r in rows})):
+        for name in sorted({r.filter for r in rows}):
+            members = [r for r in rows if r.night == night and r.filter == name]
+            if members:
+                ax.scatter(
+                    [r.hours_into_night for r in members],
+                    [r.angle_deg for r in members],
+                    s=[400 * r.coherent_e for r in members],
+                    marker=markers.get(name, "o"),
+                    color=f"C{i}",
+                    label=f"{night} {name}",
+                    alpha=0.8,
+                )
+    ax.set_ylim(0, 180)
+    ax.set_xlabel("Horas desde el mediodía del día de la noche")
+    ax.set_ylabel("Ángulo del estiramiento en el detector (°)")
+    ax.set_title("Dirección del estiramiento común (tamaño: elipticidad coherente)")
+    ax.legend(fontsize=8)
+    _save(fig, path)
+
+
+def _field_section(rows: Sequence[FieldRow], models: Sequence[FrameModel]) -> list[str]:
+    lines = [
+        "| Filtro | Noche | Fotogramas | e coherente | Coherencia | Alineación radial "
+        "| Gradiente de FWHM por 1000 px | Ángulo medio (°) | Dispersión del ángulo (°) |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for name in sorted({r.filter for r in rows}):
+        for night in sorted({r.night for r in rows}):
+            m = [r for r in rows if r.filter == name and r.night == night]
+            if not m:
+                continue
+            weights = [r.coherent_e for r in m]
+            lines.append(
+                f"| {name} | {night} | {len(m)} "
+                f"| {_num(float(np.median([r.coherent_e for r in m])), 3)} "
+                f"| {_num(float(np.median([r.coherence for r in m])))} "
+                f"| {_num(float(np.median([r.radial for r in m])))} "
+                f"| {_num(100 * float(np.median([r.fwhm_gradient for r in m])), 1)} % "
+                f"| {axial_mean_deg([r.angle_deg for r in m], weights):.0f} "
+                f"| {axial_spread_deg([r.angle_deg for r in m], weights):.0f} |"
+            )
+    lines += [
+        "",
+        "**¿A qué está ligado el ángulo?** Dispersión del ángulo si el efecto estuviera fijo en "
+        "cada marco (ponderada por la elipticidad coherente). Cuanto menor, mejor encaja. Se "
+        "prueban los dos signos porque la cabecera no fija la convención.",
+        "",
+        "| Marco | Fotogramas | Todas las noches (°) | Por noche (°) |",
+        "|---|---|---|---|",
+    ]
+    for model in sorted(models, key=lambda m: m.spread_all_deg):
+        per_night = ", ".join(f"{n}: {v:.0f}" for n, v in model.spread_by_night.items())
+        lines.append(
+            f"| {model.description} | {model.n_frames} | {model.spread_all_deg:.0f} | {per_night} |"
+        )
+    lines += [
+        "",
+        "**Elipticidad coherente frente a las condiciones** (Spearman, todos los fotogramas):",
+        "",
+        "| Variable | ρ | p | Fotogramas |",
+        "|---|---|---|---|",
+    ]
+    variables: list[tuple[str, list[tuple[float, float]]]] = [
+        (
+            "Velocidad del viento",
+            [(r.wind_speed_ms, r.coherent_e) for r in rows if r.wind_speed_ms is not None],
+        ),
+        (
+            "Elevación",
+            [(r.elevation_deg, r.coherent_e) for r in rows if r.elevation_deg is not None],
+        ),
+        ("Tiempo de exposición", [(r.exptime_s, r.coherent_e) for r in rows]),
+    ]
+    for label, pairs in variables:
+        xs, ys = [p[0] for p in pairs], [p[1] for p in pairs]
+        if len(pairs) >= 5 and len(set(xs)) > 1:
+            result = stats.spearmanr(xs, ys)
+            p_value = float(result.pvalue)
+            shown = "< 0,001" if p_value < 0.001 else _num(p_value, 3)
+            lines.append(f"| {label} | {_num(float(result.statistic))} | {shown} | {len(pairs)} |")
+    lines += [
+        "",
+        "Estas correlaciones mezclan noches: si una noche tuvo a la vez poco viento y mucha "
+        "elipticidad, sale una correlación fuerte aunque dentro de cada noche no la haya. "
+        "Dentro de cada noche, con la velocidad del viento:",
+        "",
+    ]
+    for night in sorted({r.night for r in rows}):
+        clean = [
+            (r.wind_speed_ms, r.coherent_e)
+            for r in rows
+            if r.night == night and r.wind_speed_ms is not None
+        ]
+        if len(clean) >= 5 and len({w for w, _ in clean}) > 1:
+            rho = float(stats.spearmanr([w for w, _ in clean], [e for _, e in clean]).statistic)
+            lines.append(f"- {night}: ρ = {_num(rho)} ({len(clean)} fotogramas).")
+    return lines
+
+
+def _field_report(
+    out_dir: Path, rows: Sequence[FieldRow], stars: dict[int, list[StarShape]]
+) -> list[str]:
+    models = compare_frames(
+        [
+            FrameAngle(r.night, r.angle_deg, r.coherent_e, r.rotator_deg, r.parallactic_deg)
+            for r in rows
+        ]
+    )
+    plot_field_angles(rows, out_dir / "field_angles.png")
+    lines = [
+        "## Forma de las estrellas en el campo (SPEC 5.6)",
+        "",
+        "Un fallo de guiado o de seguimiento, o el viento, estira todas las estrellas en la misma "
+        "dirección (coherencia cercana a 1). Las aberraciones ópticas de campo dan un patrón "
+        "radial o tangencial que crece hacia el borde (alineación radial de +1 o -1). Solo "
+        f"fotogramas con al menos 50 estrellas: {len(rows)}. El centro es el del área útil del "
+        "detector, porque el eje óptico no está en la cabecera.",
+        "",
+        *_field_section(rows, models),
+        "",
+        "![Ángulo del estiramiento a lo largo de cada noche](field_angles.png)",
+        "",
+    ]
+    if stars:
+        plot_field_maps(rows, stars, out_dir / "field_maps.png")
+        lines += ["![Vectores de elipticidad en el campo](field_maps.png)", ""]
+    return lines
+
+
 def write_report(
     out_dir: Path,
     frames: list[FrameRecord],
@@ -289,6 +563,8 @@ def write_report(
     manifest_sha256: str,
     version: str,
     thumbnails: dict[int, Path] | None = None,
+    field: Sequence[FieldRow] | None = None,
+    field_stars: dict[int, list[StarShape]] | None = None,
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     fits = fit_airmass(frames)
@@ -362,6 +638,10 @@ def write_report(
         "",
         "![Histograma de elipticidad](ellipticity.png)",
         "",
+    ]
+    if field:
+        lines += _field_report(out_dir, field, field_stars or {})
+    lines += [
         "## Control de calidad",
         "",
     ]

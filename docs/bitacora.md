@@ -178,3 +178,41 @@ Las miniaturas no permiten decir si hay nubes: sin flat, el fondo de los fotogra
 
 **Revisión:**
 El autor aceptó la sección 5.6 y las decisiones 13 a 15 (2026-12-01), y pidió probar también el paso 7 (filtros g, r, i y z).
+
+**Implementación (2026-12-01):**
+- Nuevo módulo `field.py`, con funciones puras:
+  - métricas de un fotograma: elipticidad coherente y su ángulo, coherencia, alineación radial, y gradiente de FWHM con su intervalo del 95 %;
+  - media y dispersión de ángulos axiales;
+  - ángulo paraláctico;
+  - comparación de marcos: la dispersión del ángulo si el efecto estuviera fijo en el detector, si girara con el rotador o si estuviera ligado a la elevación, con los dos signos posibles.
+- `headers.py` calcula el ángulo paraláctico a partir de `LST`, `RADEG`, `DECDEG` y `LATITUDE`.
+- Comando `field`, que escribe `results/field.csv`. `report` acepta `--field` y `--stars` y añade la sección 5.6 con dos figuras: los vectores de elipticidad de un fotograma por noche y el ángulo a lo largo de cada noche. El panel tiene el mapa de vectores y las medidas del campo de cada fotograma.
+- **La matriz CD de los crudos es nominal:** no tiene rotación (términos cruzados del orden de 1e-18), aunque el instrumento esté girado 127°. No sirve para orientar en el cielo. Como `IPA` es 127,2° en todos los fotogramas, el marco del detector es también el del cielo, salvo una constante. La SPEC 5.6 cambia en eso: el marco del cielo se sustituye por el del detector.
+- **Validación con sintéticos**, todos dentro de los criterios fijados en la SPEC:
+  - estiramiento igual en todo el campo: coherencia > 0,9 y ángulo exacto;
+  - estiramiento radial: alineación > 0,8 y coherencia < 0,2;
+  - estrellas redondas: elipticidad coherente < 0,02;
+  - de principio a fin, con una imagen sintética de estrellas estiradas a 30° medida con el código real: 30° ± 5, coherencia > 0,9 y e = 0,15 ± 0,02. Esto valida también la convención del ángulo de `measure`.
+- **Errores encontrados:**
+  - un test destapó que la dispersión circular se disparaba (247°) cuando las orientaciones se anulan, porque la longitud media era 1e-17 y no cero exacto. Ahora el máximo es 90°;
+  - el p-valor salía como "0,000";
+  - en el panel, los ejes del mapa no tenían la misma escala y el ángulo se veía más plano;
+  - los vectores del informe eran demasiado largos y se amontonaban.
+- **Resultados** (76 fotogramas con al menos 50 estrellas, de tres noches):
+
+  | Filtro | Noche | Fotogramas | e coherente | Coherencia | Radial | Gradiente FWHM / 1000 px | Ángulo (dispersión) |
+  |---|---|---|---|---|---|---|---|
+  | Sloan i | 2025-07-19 | 18 | 0,066 | 0,59 | −0,04 | 2,0 % | 42° (7°) |
+  | Sloan i | 2025-07-28 | 19 | 0,119 | 0,90 | 0,09 | −3,4 % | 21° (10°) |
+  | Sloan z | 2025-03-09 | 5 | 0,067 | 0,97 | 0,13 | 2,9 % | 123° (7°) |
+  | Sloan z | 2025-07-19 | 34 | 0,064 | 0,61 | −0,02 | 4,0 % | 45° (17°) |
+
+  - El estiramiento es común a todo el campo, sin patrón radial, y la FWHM cambia muy poco hacia el borde.
+  - El ángulo es estable dentro de cada noche y el mismo en Sloan i y z la misma noche.
+  - **Ningún marco agrupa todas las noches.** Fijo en el detector da 23° de dispersión; con el rotador o el ángulo paraláctico, 24° o 39°. El ángulo cambia de una noche a otra en todos los marcos.
+  - Correlación con el viento: −0,75 con todas las noches juntas, pero dentro de cada noche es de 0,30, −0,55 y 0,15. La correlación conjunta la arrastra la noche del 28 de julio, con poco viento y mucha elipticidad.
+  - **Conclusión (decisión 15):** es compatible con el seguimiento o el guiado de cada noche, no con una aberración óptica fija ni con el viento. Con tres noches es una hipótesis.
+- 98 tests. Lint, formato y tipos en verde.
+
+**Revisión:**
+<!-- Pendiente del autor -->

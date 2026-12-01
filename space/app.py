@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import altair as alt
+import numpy as np
 import pandas as pd
 import streamlit as st
 
@@ -35,6 +36,12 @@ def load_frames() -> pd.DataFrame:
 @st.cache_data
 def load_stars() -> pd.DataFrame:
     return pd.read_csv(DATA / "stars.csv.gz")
+
+
+@st.cache_data
+def load_field() -> pd.DataFrame:
+    path = DATA / "field.csv"
+    return pd.read_csv(path) if path.exists() else pd.DataFrame(columns=["product_id"])
 
 
 frames = load_frames()
@@ -95,6 +102,27 @@ with tab_analysis:
     ]
     for name, caption in figures:
         st.image(str(DATA / name), caption=caption)
+    if (DATA / "field_maps.png").exists():
+        st.subheader("Forma de las estrellas en el campo")
+        st.markdown(
+            "Un fallo de guiado o de seguimiento, o el viento, estira todas las estrellas en la "
+            "misma dirección; las aberraciones ópticas de campo dan un patrón radial o "
+            "tangencial que crece hacia el borde. En los 76 fotogramas con al menos 50 "
+            "estrellas, el estiramiento es **común a todo el campo** (coherencia de 0,6 a 0,97 "
+            "por noche y filtro), **sin patrón radial** (−0,04 a 0,13) y con la FWHM casi igual "
+            "en el centro y en el borde. La dirección es estable dentro de cada noche y la misma "
+            "en Sloan i y z, pero cambia de una noche a otra, y no queda fija ni en el detector "
+            "ni en el marco del telescopio. Es **compatible con el seguimiento o el guiado de "
+            "cada noche**, no con una aberración fija. Con tres noches es una hipótesis, no un "
+            "diagnóstico."
+        )
+        st.image(
+            str(DATA / "field_maps.png"), caption="Vectores de elipticidad: un fotograma por noche"
+        )
+        st.image(
+            str(DATA / "field_angles.png"),
+            caption="Dirección del estiramiento común a lo largo de cada noche",
+        )
 
 with tab_explore:
     left, right = st.columns([1, 3])
@@ -170,33 +198,61 @@ with tab_explore:
         mine = stars[stars["product_id"] == product].copy()
         if len(mine) >= 10:
             mine["fwhm_arcsec"] = mine["fwhm_px"] * row["pixel_scale_arcsec"]
-            colour_by = field.radio(
-                "Color",
-                ["fwhm_arcsec", "ellipticity_fit"],
-                horizontal=True,
-                format_func=lambda c: "FWHM (″)" if c == "fwhm_arcsec" else "Elipticidad",
-            )
-            fmap = (
-                alt.Chart(mine)
-                .mark_circle(size=25)
-                .encode(
-                    x=alt.X("x:Q", title="x (px)"),
-                    y=alt.Y("y:Q", title="y (px)"),
-                    color=alt.Color(f"{colour_by}:Q", scale=alt.Scale(scheme="viridis")),
-                    tooltip=["x", "y", "fwhm_arcsec", "ellipticity_fit"],
+            labels = {
+                "vectors": "Vectores de elipticidad",
+                "fwhm_arcsec": "Color: FWHM (″)",
+                "ellipticity_fit": "Color: elipticidad",
+            }
+            view_as = field.radio("Mapa", list(labels), horizontal=True, format_func=labels.get)
+            # Same pixels per unit on both axes, or the stretch angle would look wrong.
+            size_x, size_y = float(mine["x"].max()) + 40, float(mine["y"].max()) + 40
+            chart_w = 520
+            chart_h = round(chart_w * size_y / size_x)
+            axes = {
+                "x": alt.X("x:Q", title="x (px)", scale=alt.Scale(domain=[0, size_x], nice=False)),
+                "y": alt.Y("y:Q", title="y (px)", scale=alt.Scale(domain=[0, size_y], nice=False)),
+            }
+            title = f"Mapa en el campo: {len(mine)} estrellas"
+            if view_as == "vectors":
+                length = 800  # pixels per unit of ellipticity
+                dx = mine["ellipticity_fit"] * length * np.cos(mine["theta_rad"]) / 2
+                dy = mine["ellipticity_fit"] * length * np.sin(mine["theta_rad"]) / 2
+                segments = mine.assign(x=mine["x"] - dx, y=mine["y"] - dy)
+                segments = segments.assign(x2=mine["x"] + dx, y2=mine["y"] + dy)
+                fmap = (
+                    alt.Chart(segments)
+                    .mark_rule(strokeWidth=1.2)
+                    .encode(**axes, x2="x2:Q", y2="y2:Q", tooltip=["ellipticity_fit"])
+                    .properties(
+                        width=chart_w, height=chart_h, title=title + " (e = 0,1 mide 80 px)"
+                    )
                 )
-                .properties(height=420, title=f"Mapa en el campo: {len(mine)} estrellas")
-            )
-            field.altair_chart(fmap, width="stretch")
-            cx, cy = mine["x"].median(), mine["y"].median()
-            r = ((mine["x"] - cx) ** 2 + (mine["y"] - cy) ** 2) ** 0.5
-            inner = mine.loc[r <= r.quantile(1 / 3), "fwhm_arcsec"].median()
-            outer = mine.loc[r >= r.quantile(2 / 3), "fwhm_arcsec"].median()
-            field.caption(
-                f"FWHM mediana en el tercio central: {inner:.2f}″; en el tercio exterior: "
-                f"{outer:.2f}″. Un problema de guiado deforma todas las estrellas igual; uno "
-                "óptico cambia con la posición. Es una exploración, no un diagnóstico."
-            )
+            else:
+                fmap = (
+                    alt.Chart(mine)
+                    .mark_circle(size=25)
+                    .encode(
+                        **axes,
+                        color=alt.Color(f"{view_as}:Q", scale=alt.Scale(scheme="viridis")),
+                        tooltip=["x", "y", "fwhm_arcsec", "ellipticity_fit"],
+                    )
+                    .properties(width=chart_w, height=chart_h, title=title)
+                )
+            field.altair_chart(fmap, width="content")
+            metrics = load_field()
+            metrics = metrics[metrics["product_id"] == product]
+            if not metrics.empty:
+                m = metrics.iloc[0]
+                field.caption(
+                    f"Elipticidad común {m['coherent_e']:.3f} a {m['angle_deg']:.0f}° · "
+                    f"coherencia {m['coherence']:.2f} (0 al azar, 1 todas iguales) · "
+                    f"alineación radial {m['radial']:+.2f} · FWHM en el centro "
+                    f"{m['fwhm_inner_arcsec']:.2f}″ y en el borde {m['fwhm_outer_arcsec']:.2f}″."
+                )
+            else:
+                field.caption(
+                    "Menos de 50 estrellas: sin medidas del campo (SPEC 12, decisión 13)."
+                )
         else:
             field.info("Este fotograma tiene muy pocas estrellas para dibujar el mapa.")
 

@@ -158,7 +158,7 @@ Como las cabeceras incluyen la meteorología y el estado del telescopio en cada 
 
 **Marcos de referencia del ángulo**, para poder comparar noches:
 - **Detector:** θ tal cual.
-- **Cielo:** ángulo de posición (desde el norte hacia el este), con la matriz CD de la cabecera. El ángulo de posición del instrumento (`IPA`) es 127,2° en todos los fotogramas usados, así que un efecto fijo en el cielo saldría con el mismo ángulo en todas las noches.
+- **Cielo:** la matriz CD de los crudos es nominal (sin rotación, aunque el instrumento esté girado 127°), así que no sirve para orientar. Como el ángulo de posición del instrumento (`IPA`) es 127,2° en todos los fotogramas usados, el detector está orientado igual respecto al cielo en todas las noches: un efecto fijo en el cielo saldría con el mismo ángulo en el detector todas las noches. El marco del cielo coincide con el del detector, salvo una constante.
 - **Telescopio:** ángulo respecto a la dirección de la elevación, que en el cielo es el **ángulo paraláctico**. Se calcula con astropy a partir de RA, Dec, la hora y la posición del observatorio de la cabecera. Un estiramiento alineado con la elevación o con el azimut, de forma repetida entre noches, apunta al seguimiento o al viento sobre la estructura.
 
 **Por noche:** estabilidad del ángulo (dispersión circular del ángulo doble) en cada marco, y comparación entre filtros de la misma noche. El marco en el que el ángulo es más estable entre noches indica a qué está ligado el efecto.
@@ -219,11 +219,14 @@ gtc-iq index   --manifest data/manifest.csv --data data/raw --out results/index.
 gtc-iq measure --manifest data/manifest.csv --data data/raw --out results/frames.csv \
                --stars results/stars.csv --jobs 8              # medidas por fotograma y por estrella
 gtc-iq qc      --frames results/frames.csv --config config.yaml --out results/qc.csv
+gtc-iq field   --stars results/stars.csv --frames results/frames.csv --qc results/qc.csv \
+               --data data/raw --out results/field.csv     # forma en el campo (5.6)
 gtc-iq report  --frames results/frames.csv --qc results/qc.csv --config config.yaml \
-               --manifest data/manifest.csv --data data/raw --out reports/
+               --manifest data/manifest.csv --data data/raw --out reports/ \
+               --field results/field.csv --stars results/stars.csv   # opcionales: sección 5.6
 ```
 
-El informe (Markdown con gráficos PNG) incluye: tabla por fotograma, FWHM frente a masa de aire por filtro con el ajuste, FWHM y masa de aire a lo largo de cada noche, cociente entre filtros, FWHM frente a las condiciones de la cabecera, histograma de elipticidad, fotogramas marcados con sus motivos y miniaturas, configuración usada, versión del paquete y hash del manifiesto. No lleva la fecha de generación y los PNG se guardan sin metadatos variables: con la misma entrada, los ficheros son idénticos.
+El informe (Markdown con gráficos PNG) incluye: tabla por fotograma, FWHM frente a masa de aire por filtro con el ajuste, FWHM y masa de aire a lo largo de cada noche, cociente entre filtros, FWHM frente a las condiciones de la cabecera, histograma de elipticidad, forma de las estrellas en el campo (si se pasa `--field`), fotogramas marcados con sus motivos y miniaturas, configuración usada, versión del paquete y hash del manifiesto. No lleva la fecha de generación y los PNG se guardan sin metadatos variables: con la misma entrada, los ficheros son idénticos.
 
 ## 9. Stack
 

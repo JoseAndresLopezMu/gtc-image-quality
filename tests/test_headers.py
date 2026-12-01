@@ -3,6 +3,7 @@ from datetime import datetime
 import pytest
 from astropy.io.fits import Header
 
+from gtc_iq.field import parallactic_angle_deg
 from gtc_iq.headers import (
     HeaderError,
     parse_filter,
@@ -76,3 +77,18 @@ def test_parse_header_required_keys(raw_header: Header, key: str) -> None:
     del raw_header[key]
     with pytest.raises(HeaderError, match=key):
         parse_header(raw_header)
+
+
+def test_parallactic_angle_from_the_header(raw_header: Header) -> None:
+    from gtc_iq.headers import parallactic_from_header
+
+    assert parallactic_from_header(raw_header) is None  # the fixture has no LST
+    raw_header["LATITUDE"] = "28:45:23.8 N"
+    raw_header["RADEG"] = 150.0
+    raw_header["DECDEG"] = 10.0
+    raw_header["LST"] = "10:00:00"  # hour angle 0: on the meridian, south of the zenith
+    assert parallactic_from_header(raw_header) == pytest.approx(0, abs=1e-6)
+    raw_header["LST"] = "12:00:00"  # two hours west
+    assert parse_header(raw_header).parallactic_deg == pytest.approx(
+        parallactic_angle_deg(30, 10, 28 + 45 / 60 + 23.8 / 3600)
+    )

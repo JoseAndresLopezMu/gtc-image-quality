@@ -1,4 +1,5 @@
 import csv
+import math
 from datetime import datetime
 from pathlib import Path
 
@@ -137,3 +138,63 @@ def test_report_after_qc(tmp_path: Path, raw_header: Header) -> None:
     assert "| 1 | high_ellipticity |" in text
     assert (out / "thumb_1.png").exists()
     assert "(thumb_1.png)" in text
+
+
+def _stretched_raw_frame(path: Path, header: Header, seed: int) -> None:
+    # 64 stars stretched at 30 degrees on a 480 x 480 sky, plus 10 overscan columns.
+    stars = [
+        StarSpec(40 + 57 * (i % 8), 40 + 57 * (i // 8), 2e5, 4.5, 0.15, math.radians(30))
+        for i in range(64)
+    ]
+    sky = make_frame((480, 480), stars, seed=seed)
+    image = np.full((480, 490), 300.0)
+    image[:, 10:] += sky
+    header = header.copy()
+    header["BIASSEC"] = "[1:10,1:480]"
+    header["TRIMSEC"] = "[11:490,1:480]"
+    fits.PrimaryHDU(np.clip(image, 0, 65535).astype(np.uint16), header=header).writeto(path)
+
+
+def test_field_then_report(tmp_path: Path, raw_header: Header) -> None:
+    data = tmp_path / "raw"
+    data.mkdir()
+    for i in (1, 2):
+        _stretched_raw_frame(data / f"raw_{i}.fits.gz", raw_header, seed=i)
+    manifest = _manifest(tmp_path, [1, 2])
+    frames, stars, qc_out = tmp_path / "frames.csv", tmp_path / "stars.csv", tmp_path / "qc.csv"
+    field_out, out = tmp_path / "field.csv", tmp_path / "report"
+    config = tmp_path / "config.yaml"
+    config.write_text("qc:\n  max_ellipticity: 0.3\n", encoding="utf-8")
+    args = ["--manifest", str(manifest), "--data", str(data)]
+    assert (
+        runner.invoke(
+            app, ["measure", *args, "--out", str(frames), "--stars", str(stars)]
+        ).exit_code
+        == 0
+    )
+    qc_args = ["--frames", str(frames), "--config", str(config), "--out", str(qc_out)]
+    assert runner.invoke(app, ["qc", *qc_args]).exit_code == 0
+
+    field_args = ["--stars", str(stars), "--frames", str(frames), "--qc", str(qc_out)]
+    result = runner.invoke(
+        app, ["field", *field_args, "--data", str(data), "--out", str(field_out)]
+    )
+
+    assert result.exit_code == 0, result.output
+    rows = list(csv.DictReader(field_out.open()))
+    assert len(rows) == 2
+    for row in rows:
+        assert int(row["n_stars"]) >= 50
+        assert float(row["angle_deg"]) == pytest.approx(30, abs=5)
+        assert float(row["coherence"]) > 0.9
+        assert float(row["rotator_deg"]) == pytest.approx(-90.634, abs=1e-3)
+        assert row["parallactic_deg"] == ""  # the fixture has no LST
+
+    report_args = ["--frames", str(frames), "--qc", str(qc_out), "--config", str(config)]
+    extra = ["--field", str(field_out), "--stars", str(stars), "--out", str(out)]
+    result = runner.invoke(app, ["report", *report_args, *args, *extra])
+    assert result.exit_code == 0, result.output
+    text = (out / "report.md").read_text(encoding="utf-8")
+    assert "## Forma de las estrellas en el campo" in text
+    assert "(field_maps.png)" in text and (out / "field_maps.png").exists()
+    assert "(field_angles.png)" in text and (out / "field_angles.png").exists()

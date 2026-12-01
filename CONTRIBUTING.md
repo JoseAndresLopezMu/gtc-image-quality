@@ -23,8 +23,9 @@ src/gtc_iq/
   config.py      # Umbrales de control de calidad (pydantic), leídos de config.yaml
   qc.py          # Reglas de control de calidad con motivos (SPEC 6)
   analysis.py    # Pendiente frente a masa de aire, cociente entre filtros y correlaciones (SPEC 5.5)
+  field.py       # Forma de las estrellas en el campo y marcos del ángulo (SPEC 5.6)
   report.py      # Informe Markdown y gráficos
-  cli.py         # Typer: manifest, fetch, index, measure, qc, report
+  cli.py         # Typer: manifest, fetch, index, measure, qc, field, report
 space/
   app.py         # Panel de Streamlit sobre los resultados publicados (no mide nada)
   build.py       # Monta el Space estático de Hugging Face (stlite) con tablas y figuras

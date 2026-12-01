@@ -2,8 +2,11 @@ import math
 import re
 from datetime import datetime
 
+from astropy.coordinates import Angle
 from astropy.io.fits import Header
 from pydantic import BaseModel
+
+from gtc_iq.field import parallactic_angle_deg
 
 _SECTION = re.compile(r"^\[(\d+):(\d+),(\d+):(\d+)\]$")
 _FILTER_KEYS = ("FILTER1", "FILTER2", "FILTER3", "FILTER4")
@@ -46,6 +49,7 @@ class FrameHeader(BaseModel):
     elevation_deg: float | None = None
     azimuth_deg: float | None = None
     rotator_deg: float | None = None
+    parallactic_deg: float | None = None
     focus: float | None = None
     ccd_temp_k: float | None = None
 
@@ -95,6 +99,21 @@ def _optional_float(header: Header, key: str) -> float | None:
     return float(header[key]) if key in header else None
 
 
+def parallactic_from_header(header: Header) -> float | None:
+    """Parallactic angle at the start of the exposure, from LST, RA, Dec and the site latitude.
+
+    LST is "HH:MM:SS" and LATITUDE "28:45:23.8 N" in the OSIRIS+ header. None if any is missing.
+    """
+    if not all(key in header for key in ("LST", "RADEG", "DECDEG", "LATITUDE")):
+        return None
+    text = str(header["LATITUDE"]).strip()
+    latitude = Angle(text.split()[0], unit="deg").deg * (-1 if text.endswith("S") else 1)
+    hour_angle = (Angle(str(header["LST"]), unit="hourangle").deg - float(header["RADEG"])) % 360
+    if hour_angle > 180:
+        hour_angle -= 360
+    return parallactic_angle_deg(hour_angle, float(header["DECDEG"]), latitude)
+
+
 def parse_header(header: Header) -> FrameHeader:
     binning = tuple(int(part) for part in _required(header, "CCDSUM").split())
     if len(binning) != 2:
@@ -118,6 +137,7 @@ def parse_header(header: Header) -> FrameHeader:
         elevation_deg=_optional_float(header, "ELEVAT"),
         azimuth_deg=_optional_float(header, "AZIMUTH"),
         rotator_deg=_optional_float(header, "ROTANG"),
+        parallactic_deg=parallactic_from_header(header),
         focus=_optional_float(header, "AG1FOCUS"),
         ccd_temp_k=_optional_float(header, "CCDTEMP"),
     )

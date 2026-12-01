@@ -80,8 +80,9 @@ def main() -> None:
     data.mkdir(parents=True, exist_ok=True)
     for name in SPACE_FILES:
         shutil.copy2(Path(__file__).parent / name, out / name)
-    for name in ("frames.csv", "qc.csv"):
-        shutil.copy2(args.results / name, data / name)
+    for name in ("frames.csv", "qc.csv", "field.csv"):
+        if (args.results / name).exists():
+            shutil.copy2(args.results / name, data / name)
     stars = write_stars(args.results / "stars.csv", data / "stars.csv.gz")
     for png in sorted(args.reports.glob("*.png")):
         shutil.copy2(png, data / png.name)
