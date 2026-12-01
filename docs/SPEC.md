@@ -141,6 +141,53 @@ No se espera un ajuste perfecto: el objetivo es comprobar si los datos se compor
 
 Como las cabeceras incluyen la meteorología y el estado del telescopio en cada exposición, el informe muestra también la FWHM corregida al cénit frente a la velocidad y la dirección del viento, la elevación, la posición de foco (`AG1FOCUS`) y la humedad, con la correlación de rangos de Spearman. Junto a cada una se da la correlación de la misma variable con la hora de la noche: si la variable deriva durante la noche, su correlación con la FWHM puede deberse a cualquier otra cosa que también cambie con la hora. Es un análisis exploratorio: con pocas noches no permite separar causas, pero muestra cómo se haría con el histórico completo del telescopio.
 
+### 5.6 Forma de las estrellas en el campo (paso 6)
+
+**Pregunta:** cuando las estrellas salen estiradas, ¿es por algo común a todo el campo (guiado, seguimiento o viento sobre la estructura) o por la óptica, que cambia con la posición en el campo?
+
+**Qué se espera de cada causa:**
+- Un fallo de **guiado o de seguimiento**, o el **viento**, mueve la imagen entera: todas las estrellas se estiran en la **misma dirección**, sin importar dónde estén.
+- Las aberraciones ópticas de campo (coma o astigmatismo fuera del eje) dan un patrón que depende de la posición: estiramiento **radial o tangencial** respecto al centro óptico, que crece hacia el borde.
+- El enfoque y la turbulencia agrandan la estrella sin estirarla en una dirección preferente.
+
+**Medidas por fotograma**, con las estrellas que pasaron la selección y solo en fotogramas con al menos 50 estrellas (decisión 13):
+- Vector de elipticidad de cada estrella: e·(cos 2θ, sin 2θ), con θ el ángulo del eje mayor del ajuste.
+- **Elipticidad coherente:** el módulo y el ángulo del vector medio. **Coherencia** = |Σ e·e^{2iθ}| / Σ e: vale 0 si las orientaciones son al azar y 1 si todas son iguales. Referencia de ruido: con N estrellas orientadas al azar sale del orden de 1/√N.
+- **Alineación radial:** media ponderada por e de cos 2(θ − φ), con φ el ángulo de la estrella respecto al centro del área útil del detector (decisión 14). Vale +1 si es radial, −1 si es tangencial y 0 si no hay patrón.
+- **Gradiente de FWHM:** pendiente de la FWHM frente a la distancia al centro, relativa a la mediana del fotograma, con su intervalo del 95 %. También la FWHM mediana del tercio central frente al exterior.
+
+**Marcos de referencia del ángulo**, para poder comparar noches:
+- **Detector:** θ tal cual.
+- **Cielo:** ángulo de posición (desde el norte hacia el este), con la matriz CD de la cabecera. El ángulo de posición del instrumento (`IPA`) es 127,2° en todos los fotogramas usados, así que un efecto fijo en el cielo saldría con el mismo ángulo en todas las noches.
+- **Telescopio:** ángulo respecto a la dirección de la elevación, que en el cielo es el **ángulo paraláctico**. Se calcula con astropy a partir de RA, Dec, la hora y la posición del observatorio de la cabecera. Un estiramiento alineado con la elevación o con el azimut, de forma repetida entre noches, apunta al seguimiento o al viento sobre la estructura.
+
+**Por noche:** estabilidad del ángulo (dispersión circular del ángulo doble) en cada marco, y comparación entre filtros de la misma noche. El marco en el que el ángulo es más estable entre noches indica a qué está ligado el efecto.
+
+**Relación con las condiciones:** elipticidad coherente frente al viento, la dirección del viento respecto al azimut, la elevación, el tiempo de exposición y el ángulo del rotador (`ROTANG`), con Spearman, como en la sección 5.5.
+
+**Exploración previa (2026-12-01)**, con la cuenta rápida y sin pasar todavía los ángulos al cielo:
+- coherencia de 0,6 a 0,97 por noche y filtro;
+- alineación radial entre −0,04 y 0,13;
+- gradiente de FWHM del 2 al 4 % por cada 1000 px;
+- el ángulo es estable dentro de cada noche (dispersión de 8 a 22°) e igual en Sloan i y z la misma noche, pero cambia entre noches;
+- la noche con más elipticidad coherente (0,12, el 28 de julio) tuvo el viento más flojo (0,9 m/s), a 73° de elevación.
+
+**Límites:**
+- El centro óptico no está en la cabecera: se usa el centro del área útil.
+- Con cuatro noches no se pueden separar causas. El resultado son hipótesis con evidencia, no un diagnóstico del telescopio.
+- No se afirma nada sobre el sistema de guiado del GTC más allá de lo que dicen las cabeceras.
+
+**Validación con sintéticos**, con respuesta conocida y criterios fijados antes de medir:
+- Campo con el mismo estiramiento en todas las estrellas (e = 0,10 a 30°): coherencia > 0,9, ángulo recuperado con un error menor de 5° y alineación radial cercana a 0 (|r| < 0,1).
+- Campo con estiramiento radial que crece con la distancia: alineación radial > 0,8 y coherencia < 0,2.
+- Campo de estrellas redondas: elipticidad coherente < 0,02.
+- Paso de detector a cielo: con una matriz CD girada un ángulo conocido, se recupera ese ángulo.
+
+**Salidas:**
+- `field.csv`, con una fila por fotograma y las medidas de arriba.
+- Una sección nueva del informe, con el mapa de vectores de elipticidad de un fotograma representativo por noche y el ángulo por noche en los tres marcos.
+- El mapa con vectores (segmentos orientados) en el panel.
+
 ## 6. Control de calidad
 
 Reglas configurables en `config.yaml`, con valores iniciales que se ajustarán al ver los datos reales:
@@ -198,6 +245,8 @@ Cada paso termina con tests en verde, se revisa antes de subirse y se anota en `
 | 3 | Generador de imágenes sintéticas, selección de estrellas y medidas (FWHM, elipticidad, fondo), validadas con sintéticos |
 | 4 | Medidas sobre los datos reales y reglas de control de calidad |
 | 5 | Análisis frente a masa de aire y filtro, informe y README con "Cómo lo construí" |
+| 6 | Forma de las estrellas en el campo (5.6): medidas por fotograma validadas con sintéticos, ángulos en los marcos del detector, del cielo y del telescopio, informe y panel |
+| 7 (opcional) | Un bloque del archivo con varios filtros (g, r, i y z) la misma noche, para repetir la comprobación de la longitud de onda con más palanca: el efecto esperado entre g y z es de un 13 %, frente al 4,5 % entre i y z (longitud de onda de g por confirmar en la tabla de OSIRIS+) |
 
 ## 11. Riesgos
 
@@ -231,3 +280,9 @@ Cada paso termina con tests en verde, se revisa antes de subirse y se anota en `
 10. **Dos ajustes frente a la masa de aire.** *Decisión tomada.* Con varias noches, un único ajuste mezcla la masa de aire con la turbulencia de cada noche, y uno por noche no tiene rango de masa de aire (como mucho 1,26 a 1,47). Se dan los dos, con su intervalo (sección 5.5). Ninguno separa por sí solo la masa de aire de la turbulencia; con el histórico del telescopio el ajuste dentro de cada noche sería el bueno.
 11. **Opciones nuevas en la CLI.** *Decisión tomada.* `manifest --append` para juntar varios bloques en un manifiesto. `report` lleva además `--config` y `--manifest`, porque el informe copia la configuración y el hash del manifiesto (sección 8), y `--data`, opcional, para las miniaturas de los fotogramas marcados.
 12. **Longitudes de onda de los filtros.** *Decisión tomada.* No están en la cabecera. Se toman de la tabla de OSIRIS+ de la web del GTC (sección 5.5). El texto de esa página da también valores nominales redondeados (7800 Å y 9250 Å); se usan los de la tabla. Con los nominales el cociente esperado sería 0,967 en vez de 0,955, y no cambia la conclusión.
+
+### Decisiones del paso 6 (pendientes del autor)
+
+13. **Mínimo de 50 estrellas por fotograma** para las medidas en el campo. Con menos, la coherencia de un campo al azar (del orden de 1/√N) es mayor de 0,14 y se confunde con la señal. *Recomendación: aceptar.*
+14. **Centro del campo = centro del área útil del detector**, porque el eje óptico no está en la cabecera. Si el eje estuviera desplazado, la alineación radial se debilitaría pero no cambiaría de signo. *Recomendación: aceptar y documentarlo como límite.*
+15. **Lenguaje de las conclusiones:** solo "compatible con" o "apunta a", nunca "el guiado del GTC falla". *Recomendación: aceptar.*

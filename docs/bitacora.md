@@ -163,3 +163,18 @@ Las miniaturas no permiten decir si hay nubes: sin flat, el fondo de los fotogra
 
 **Revisión:**
 <!-- Pendiente del autor -->
+
+## Paso 6: exploración y especificación de la forma en el campo (2026-12-01)
+
+**Implementación:**
+- Antes de especificar se exploró `stars.csv` (49 323 estrellas).
+  - Las estrellas están estiradas en la misma dirección en todo el campo: coherencia de 0,6 a 0,97, cuando al azar sería de unas 0,04.
+  - No hay patrón radial (entre −0,04 y 0,13).
+  - La FWHM apenas cambia hacia el borde.
+  - El ángulo es estable dentro de cada noche y coincide entre filtros, pero cambia entre noches.
+  - No lo explica el viento: la noche con más elipticidad fue la de menos viento.
+- La cabecera trae `IPA` (127,2° en todos), `ROTANG` (de −101° a −32°), `AZIMUTH`, `ELEVAT`, la matriz CD y RA/Dec. Con eso se pueden pasar los ángulos al cielo y al marco del telescopio (ángulo paraláctico), y comprobar a qué está ligado el estiramiento.
+- Se añadieron a la SPEC la sección 5.6 y los pasos 6 y 7, y quedan tres decisiones pendientes del autor (13 a 15).
+
+**Revisión:**
+<!-- Pendiente del autor: sección 5.6 y decisiones 13 a 15 -->
