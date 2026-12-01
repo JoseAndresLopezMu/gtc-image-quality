@@ -177,4 +177,4 @@ Las miniaturas no permiten decir si hay nubes: sin flat, el fondo de los fotogra
 - Se añadieron a la SPEC la sección 5.6 y los pasos 6 y 7, y quedan tres decisiones pendientes del autor (13 a 15).
 
 **Revisión:**
-<!-- Pendiente del autor: sección 5.6 y decisiones 13 a 15 -->
+El autor aceptó la sección 5.6 y las decisiones 13 a 15 (2026-12-01), y pidió probar también el paso 7 (filtros g, r, i y z).

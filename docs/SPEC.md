@@ -281,8 +281,8 @@ Cada paso termina con tests en verde, se revisa antes de subirse y se anota en `
 11. **Opciones nuevas en la CLI.** *Decisión tomada.* `manifest --append` para juntar varios bloques en un manifiesto. `report` lleva además `--config` y `--manifest`, porque el informe copia la configuración y el hash del manifiesto (sección 8), y `--data`, opcional, para las miniaturas de los fotogramas marcados.
 12. **Longitudes de onda de los filtros.** *Decisión tomada.* No están en la cabecera. Se toman de la tabla de OSIRIS+ de la web del GTC (sección 5.5). El texto de esa página da también valores nominales redondeados (7800 Å y 9250 Å); se usan los de la tabla. Con los nominales el cociente esperado sería 0,967 en vez de 0,955, y no cambia la conclusión.
 
-### Decisiones del paso 6 (pendientes del autor)
+### Decisiones del paso 6
 
-13. **Mínimo de 50 estrellas por fotograma** para las medidas en el campo. Con menos, la coherencia de un campo al azar (del orden de 1/√N) es mayor de 0,14 y se confunde con la señal. *Recomendación: aceptar.*
-14. **Centro del campo = centro del área útil del detector**, porque el eje óptico no está en la cabecera. Si el eje estuviera desplazado, la alineación radial se debilitaría pero no cambiaría de signo. *Recomendación: aceptar y documentarlo como límite.*
-15. **Lenguaje de las conclusiones:** solo "compatible con" o "apunta a", nunca "el guiado del GTC falla". *Recomendación: aceptar.*
+13. **Mínimo de 50 estrellas por fotograma** para las medidas en el campo. Con menos, la coherencia de un campo al azar (del orden de 1/√N) es mayor de 0,14 y se confunde con la señal. *Decisión tomada (2026-12-01).*
+14. **Centro del campo = centro del área útil del detector**, porque el eje óptico no está en la cabecera. Si el eje estuviera desplazado, la alineación radial se debilitaría pero no cambiaría de signo. *Decisión tomada (2026-12-01).*
+15. **Lenguaje de las conclusiones:** solo "compatible con" o "apunta a", nunca "el guiado del GTC falla". *Decisión tomada (2026-12-01).*
