@@ -64,6 +64,16 @@ Para ampliar el rango de masa de aire en el análisis 5.5 se añadieron en el pa
 
 Son campos fuera del plano galáctico, con muchas menos estrellas que el bloque 0037 (de 5 a 90 por fotograma en los de marzo). Con ellos el manifiesto tiene 132 productos de cuatro noches.
 
+En el paso 7, para medir la dependencia con la longitud de onda con más palanca que entre i y z, se añadieron tres bloques con varios filtros la misma noche. El CSV del archivo no trae el filtro, así que se leyó la cabecera de los 371 productos descargando solo su principio (unos 6 MB en total, cortando la conexión al llegar al final de la cabecera):
+
+| Programa y bloque | Objeto | Noche | Fotogramas | Filtros | Masa de aire |
+|---|---|---|---|---|---|
+| `GTCMULTIPLE7B-25A` 0006 | `EPJ120944` | 26-27 de marzo de 2025 | 36 | Sloan g, r e i (2 de cada), z (20) y 10 sin filtro en la cabecera | 1,15 a 1,17 |
+| `GTCMULTIPLE7B-25A` 0033 | `250704a` | 15-16 de julio de 2025 | 38 | Sloan z, g, r e i, en tandas seguidas | 1,07 a 1,15 |
+| `GTCMULTIPLE4G-25A` 0021 | `GRB250704B` | 8-9 de julio de 2025 | 33 | Sloan i, r, z e i de nuevo | 1,22 a 1,39 |
+
+Con ellos el manifiesto tiene 239 productos de siete noches.
+
 ### 4.3 Manifiesto y descarga
 
 Los FITS no se versionan. `data/manifest.csv` lista cada producto usado con su identificador, su URL de descarga (tomada del CSV del archivo), filtro, fecha y hash SHA-256. El comando `fetch` descarga lo que esté en el manifiesto y comprueba los hashes; `index` verifica que los ficheros locales coinciden antes de medir. Así cualquiera puede reproducir los mismos datos sin usar el formulario.
@@ -137,7 +147,9 @@ Con todos los fotogramas válidos (los marcados por el control de calidad no ent
 
 No se espera un ajuste perfecto: el objetivo es comprobar si los datos se comportan como predice la física y documentar las desviaciones.
 
-**Longitud de onda.** El cociente de FWHM entre Sloan z y Sloan i se mide con parejas de fotogramas tomados con menos de 10 minutos de diferencia y corregidos al cénit con el exponente 0,6. Así se quita casi todo el cambio de la turbulencia durante la noche, que es mucho mayor que el efecto buscado (un 5 %). El cociente esperado es (λz/λi)^−0,2 con las longitudes de onda centrales de la tabla de imagen de banda ancha de OSIRIS+ en la web del GTC (https://www.gtc.iac.es/instruments/osiris+/osiris+.php, consultada el 2026-11-26): 770,5 nm para Sloan i y 969,5 nm para Sloan z. No están en la cabecera.
+**Longitud de onda, con varios filtros (paso 7).** Cada fotograma se compara con el fotograma más cercano en el tiempo de un filtro más rojo, si se tomó con menos de 10 minutos de diferencia, ambos corregidos al cénit. El exponente de cada pareja es Δlog FWHM / Δlog λ, y se da la mediana con un intervalo bootstrap del 95 % (semilla fija, para que el informe sea reproducible), para todas las noches, por noche y por pareja de filtros. No hace falta suponer cómo cambia la turbulencia durante la noche. Longitudes de onda centrales de la misma tabla: 481,5 nm para Sloan g y 641,0 nm para Sloan r.
+
+**Longitud de onda, solo i y z (paso 5).** El cociente de FWHM entre Sloan z y Sloan i se mide con parejas de fotogramas tomados con menos de 10 minutos de diferencia y corregidos al cénit con el exponente 0,6. Así se quita casi todo el cambio de la turbulencia durante la noche, que es mucho mayor que el efecto buscado (un 5 %). El cociente esperado es (λz/λi)^−0,2 con las longitudes de onda centrales de la tabla de imagen de banda ancha de OSIRIS+ en la web del GTC (https://www.gtc.iac.es/instruments/osiris+/osiris+.php, consultada el 2026-11-26): 770,5 nm para Sloan i y 969,5 nm para Sloan z. No están en la cabecera.
 
 Como las cabeceras incluyen la meteorología y el estado del telescopio en cada exposición, el informe muestra también la FWHM corregida al cénit frente a la velocidad y la dirección del viento, la elevación, la posición de foco (`AG1FOCUS`) y la humedad, con la correlación de rangos de Spearman. Junto a cada una se da la correlación de la misma variable con la hora de la noche: si la variable deriva durante la noche, su correlación con la FWHM puede deberse a cualquier otra cosa que también cambie con la hora. Es un análisis exploratorio: con pocas noches no permite separar causas, pero muestra cómo se haría con el histórico completo del telescopio.
 
@@ -249,7 +261,7 @@ Cada paso termina con tests en verde, se revisa antes de subirse y se anota en `
 | 4 | Medidas sobre los datos reales y reglas de control de calidad |
 | 5 | Análisis frente a masa de aire y filtro, informe y README con "Cómo lo construí" |
 | 6 | Forma de las estrellas en el campo (5.6): medidas por fotograma validadas con sintéticos, ángulos en los marcos del detector, del cielo y del telescopio, informe y panel |
-| 7 (opcional) | Un bloque del archivo con varios filtros (g, r, i y z) la misma noche, para repetir la comprobación de la longitud de onda con más palanca: el efecto esperado entre g y z es de un 13 %, frente al 4,5 % entre i y z (longitud de onda de g por confirmar en la tabla de OSIRIS+) |
+| 7 | Tres bloques del archivo con varios filtros (g, r, i y z) la misma noche y exponente de la FWHM frente a λ con parejas de filtros cercanas en el tiempo (5.5): el efecto esperado entre g y z es de un 13 %, frente al 4,5 % entre i y z |
 
 ## 11. Riesgos
 

@@ -8,7 +8,9 @@ from gtc_iq.analysis import (
     FILTER_WAVELENGTH_NM,
     FrameRecord,
     correlations,
+    exponent_pairs,
     fit_airmass,
+    summarise_exponent,
     wavelength_check,
     zenith_fwhm,
 )
@@ -150,3 +152,46 @@ def test_time_correlation_uses_the_hour_of_the_night_not_the_date() -> None:
         ]
     [wind] = [c for c in correlations(frames) if c.variable == "wind_speed_ms"]
     assert wind.rho_time < 0
+
+
+def _sequence(exponent: float, drift: float, gap_min: float = 3.0) -> list[FrameRecord]:
+    # Filters taken in turn (g, r, i, z) while the turbulence drifts during the night.
+    frames: list[FrameRecord] = []
+    for k in range(24):
+        name = ["Sloan_g", "Sloan_r", "Sloan_i", "Sloan_z"][k % 4]
+        lam = FILTER_WAVELENGTH_NM[name]
+        seeing = 1.0 + drift * k  # changes from one frame to the next
+        airmass = 1.1 + 0.01 * k
+        fwhm = seeing * (lam / 500.0) ** exponent * airmass**AIRMASS_EXPONENT
+        when = START + timedelta(minutes=gap_min * k)
+        frames.append(_frame(k, airmass, fwhm, filter_name=name, when=when))
+    return frames
+
+
+def test_exponent_from_pairs_recovers_the_law_without_drift() -> None:
+    pairs = exponent_pairs(_sequence(-0.2, drift=0.0))
+    assert {(p.short_filter, p.long_filter) for p in pairs} >= {
+        ("Sloan_g", "Sloan_r"),
+        ("Sloan_r", "Sloan_i"),
+        ("Sloan_i", "Sloan_z"),
+    }
+    assert all(p.exponent == pytest.approx(-0.2, abs=1e-9) for p in pairs)
+    summary = summarise_exponent("all", pairs)
+    assert summary is not None
+    assert summary.exponent == pytest.approx(-0.2, abs=1e-9)
+    assert summary.contains_theory
+
+
+def test_exponent_from_pairs_with_a_slow_drift_stays_close() -> None:
+    # A 0.5 % change per frame between neighbours biases each pair a little, not the median much.
+    summary = summarise_exponent("all", exponent_pairs(_sequence(-0.4, drift=0.005)))
+    assert summary is not None
+    assert summary.exponent == pytest.approx(-0.4, abs=0.05)
+    assert not summary.contains_theory
+
+
+def test_pairs_need_frames_close_in_time_and_a_known_filter() -> None:
+    assert exponent_pairs(_sequence(-0.2, drift=0.0, gap_min=15.0)) == []
+    frames = [_frame(1, 1.2, 1.0, filter_name="Sloan_i"), _frame(2, 1.2, 1.0, filter_name="Halpha")]
+    assert exponent_pairs(frames) == []
+    assert summarise_exponent("few", exponent_pairs(_sequence(-0.2, 0.0))[:2]) is None

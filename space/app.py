@@ -83,11 +83,14 @@ with tab_summary:
         "- **Validación:** con estrellas sintéticas de respuesta conocida, error máximo del "
         "1,7 % en FWHM y de 0,011 en elipticidad. Con datos reales, diferencias del −0,3 % y "
         "+0,1 % en FWHM frente a los productos reducidos del propio GTC (DRAGO).\n"
-        "- **Masa de aire:** entre noches, pendientes de 0,74 (Sloan i, IC 95 % 0,60-0,88) y "
-        "0,49 (Sloan z, 0,26-0,72), compatibles con el 0,6 de la teoría de la turbulencia. "
+        "- **Masa de aire:** entre noches, pendientes de 0,77 (Sloan i, IC 95 % 0,49-1,04) y "
+        "0,68 (Sloan z, 0,37-0,99), compatibles con el 0,6 de la teoría de la turbulencia. "
         "Dentro de una noche, la turbulencia cambia más que el efecto de la masa de aire.\n"
-        "- **Longitud de onda:** se esperaba z/i = 0,955 y se mide 1,022 ± 0,018 con 28 "
-        "parejas. Queda como pregunta abierta.\n"
+        "- **Longitud de onda:** la teoría predice FWHM ∝ λ^−0,2. Solo con i y z no se veía "
+        "(efecto esperado del 4,5 %). Con parejas de filtros g, r, i y z tomadas con menos de "
+        "10 minutos de diferencia, **el efecto aparece**: exponente de −0,31 (IC 95 % de −0,37 a "
+        "−0,18) con 48 parejas, y −0,31 entre g y z. Más pronunciado en las dos noches con más "
+        "parejas (−0,38 y −0,37).\n"
         "- Se habla de FWHM medida en la imagen, no de seeing: incluye turbulencia, "
         "telescopio, enfoque y guiado."
     )
@@ -107,14 +110,14 @@ with tab_analysis:
         st.markdown(
             "Un fallo de guiado o de seguimiento, o el viento, estira todas las estrellas en la "
             "misma dirección; las aberraciones ópticas de campo dan un patrón radial o "
-            "tangencial que crece hacia el borde. En los 76 fotogramas con al menos 50 "
-            "estrellas, el estiramiento es **común a todo el campo** (coherencia de 0,6 a 0,97 "
-            "por noche y filtro), **sin patrón radial** (−0,04 a 0,13) y con la FWHM casi igual "
+            "tangencial que crece hacia el borde. En los 147 fotogramas con al menos 50 "
+            "estrellas, el estiramiento es **común a todo el campo** (coherencia de 0,59 a 0,97 "
+            "por noche y filtro), **sin patrón radial** (−0,05 a 0,13) y con la FWHM casi igual "
             "en el centro y en el borde. La dirección es estable dentro de cada noche y la misma "
-            "en Sloan i y z, pero cambia de una noche a otra, y no queda fija ni en el detector "
-            "ni en el marco del telescopio. Es **compatible con el seguimiento o el guiado de "
-            "cada noche**, no con una aberración fija. Con tres noches es una hipótesis, no un "
-            "diagnóstico."
+            "en todos los filtros de esa noche, pero cambia de una noche a otra, y ningún marco "
+            "(detector, rotador o elevación) la deja fija en todas. La elipticidad común crece "
+            "con la elevación (ρ = 0,50). Es **compatible con el seguimiento o el guiado de cada "
+            "noche**, no con una aberración fija. Es una hipótesis, no un diagnóstico."
         )
         st.image(
             str(DATA / "field_maps.png"), caption="Vectores de elipticidad: un fotograma por noche"
@@ -279,7 +282,8 @@ with tab_qc:
 with tab_method:
     st.markdown(
         f"""
-**Datos.** Fotogramas crudos de OSIRIS+ en Sloan i y z de cuatro noches de 2025, del Archivo
+**Datos.** 239 fotogramas crudos de OSIRIS+ en Sloan g, r, i y z de siete noches de 2025,
+del Archivo
 Científico del GTC (CAB, INTA-CSIC). Un manifiesto con la URL y el SHA-256 de cada producto
 permite descargar exactamente los mismos datos.
 
@@ -293,8 +297,8 @@ de aceptación fijado de antemano. Después, contra los productos reducidos del 
 FWHM anómala, fondo alto, saturación), no un modelo opaco.
 
 **Limitaciones.** Sin flat: válido para FWHM y elipticidad, pero el fondo solo se compara dentro
-de una noche y filtro. Cuatro noches no bastan para separar causas.
+de una noche y filtro. Siete noches no bastan para separar causas.
 
-Especificación, bitácora con cada decisión y error, y 86 tests en [GitHub]({REPO}).
+Especificación, bitácora con cada decisión y error, y 101 tests en [GitHub]({REPO}).
 """
     )

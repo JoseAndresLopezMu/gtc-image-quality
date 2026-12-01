@@ -7,7 +7,7 @@ with a few nights they cannot separate causes, because they all drift with time.
 """
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -21,7 +21,12 @@ WAVELENGTH_EXPONENT = -0.2
 
 # Central wavelengths at 0 degrees from the OSIRIS+ broad-band imaging table,
 # https://www.gtc.iac.es/instruments/osiris+/osiris+.php (read on 2026-11-26). Not in the header.
-FILTER_WAVELENGTH_NM = {"Sloan_i": 770.5, "Sloan_z": 969.5}
+FILTER_WAVELENGTH_NM = {
+    "Sloan_g": 481.5,
+    "Sloan_r": 641.0,
+    "Sloan_i": 770.5,
+    "Sloan_z": 969.5,
+}
 
 CONDITIONS = {
     "wind_speed_ms": "Velocidad del viento (m/s)",
@@ -238,3 +243,70 @@ def correlations(
             rho_time, _ = _spearman(xs, ts)
             out.append(Correlation(name, variable, len(pairs), rho, p_value, rho_time))
     return out
+
+
+@dataclass(frozen=True)
+class ExponentPair:
+    night: date
+    short_filter: str
+    long_filter: str
+    exponent: float  # d log FWHM / d log wavelength between the two frames
+
+
+@dataclass(frozen=True)
+class WavelengthExponent:
+    """Exponent of FWHM against wavelength from close pairs of different filters (SPEC 5.5)."""
+
+    label: str
+    n_pairs: int
+    exponent: float  # median over the pairs
+    ci_low: float
+    ci_high: float
+
+    @property
+    def contains_theory(self) -> bool:
+        return self.ci_low <= WAVELENGTH_EXPONENT <= self.ci_high
+
+
+def exponent_pairs(
+    frames: Iterable[FrameRecord], max_gap: timedelta = timedelta(minutes=10)
+) -> list[ExponentPair]:
+    """Each frame against the nearest frame of a redder filter taken within max_gap.
+
+    Both are corrected to zenith first. Pairing frames close in time removes most of the change
+    of the turbulence, without assuming how it drifts during the night.
+    """
+    known = [f for f in usable(frames) if f.filter in FILTER_WAVELENGTH_NM]
+    pairs: list[ExponentPair] = []
+    for frame in known:
+        lam = FILTER_WAVELENGTH_NM[frame.filter]
+        redder = [
+            other
+            for other in known
+            if other.night == frame.night and FILTER_WAVELENGTH_NM[other.filter] > lam
+        ]
+        nearest = min(redder, key=lambda o: abs(o.date_obs - frame.date_obs), default=None)
+        if nearest is None or abs(nearest.date_obs - frame.date_obs) > max_gap:
+            continue
+        ratio = np.log(zenith_fwhm(nearest) / zenith_fwhm(frame))
+        span = np.log(FILTER_WAVELENGTH_NM[nearest.filter] / lam)
+        pairs.append(ExponentPair(frame.night, frame.filter, nearest.filter, float(ratio / span)))
+    return pairs
+
+
+def summarise_exponent(
+    label: str, pairs: Sequence[ExponentPair], n_boot: int = 2000, seed: int = 0
+) -> WavelengthExponent | None:
+    """Median exponent with a bootstrap 95 % interval (fixed seed: the report is reproducible)."""
+    if len(pairs) < 3:
+        return None
+    values = np.array([p.exponent for p in pairs])
+    rng = np.random.default_rng(seed)
+    medians = np.median(rng.choice(values, size=(n_boot, len(values))), axis=1)
+    return WavelengthExponent(
+        label=label,
+        n_pairs=len(values),
+        exponent=float(np.median(values)),
+        ci_low=float(np.percentile(medians, 2.5)),
+        ci_high=float(np.percentile(medians, 97.5)),
+    )

@@ -28,11 +28,15 @@ from gtc_iq.analysis import (
     CONDITIONS,
     FILTER_WAVELENGTH_NM,
     Correlation,
+    ExponentPair,
     FrameRecord,
     SlopeFit,
     WavelengthCheck,
+    WavelengthExponent,
     correlations,
+    exponent_pairs,
     fit_airmass,
+    summarise_exponent,
     usable,
     wavelength_check,
     zenith_fwhm,
@@ -256,21 +260,47 @@ def _airmass_section(fits: Sequence[SlopeFit]) -> list[str]:
     return lines
 
 
-def _wavelength_section(check: WavelengthCheck | None) -> list[str]:
-    if check is None:
-        return [
-            "No hay suficientes parejas de fotogramas de los dos filtros cercanas en el tiempo."
-        ]
-    short, long = check.short_filter, check.long_filter
-    return [
-        f"Parejas de fotogramas de {long} y {short} tomados con menos de 10 minutos de "
-        f"diferencia, corregidos al cénit: {check.n_pairs}.",
-        "",
-        f"- Cociente observado FWHM({long}) / FWHM({short}): "
-        f"{_num(check.observed_ratio, 3)} ± {_num(check.observed_error, 3)} (mediana y su error).",
-        f"- Cociente esperado ({_num(FILTER_WAVELENGTH_NM[long], 1)} / "
-        f"{_num(FILTER_WAVELENGTH_NM[short], 1)} nm)^−0,2: {_num(check.expected_ratio, 3)}.",
+def _exponent_rows(items: Sequence[WavelengthExponent]) -> list[str]:
+    lines = [
+        "| Parejas de | Parejas | Exponente (IC 95 %) | ¿Incluye −0,2? |",
+        "|---|---|---|---|",
     ]
+    for item in items:
+        lines.append(
+            f"| {item.label} | {item.n_pairs} | {_num(item.exponent)} "
+            f"({_num(item.ci_low)} a {_num(item.ci_high)}) "
+            f"| {'sí' if item.contains_theory else 'no'} |"
+        )
+    return lines
+
+
+def _wavelength_section(
+    check: WavelengthCheck | None, exponents: Sequence[WavelengthExponent]
+) -> list[str]:
+    lines = [
+        "La teoría de Kolmogorov predice FWHM ∝ λ^−0,2. Cada fotograma se compara con el "
+        "fotograma más cercano en el tiempo de un filtro más rojo, si se tomó con menos de 10 "
+        "minutos de diferencia, ambos corregidos al cénit. El exponente de cada pareja es "
+        "Δlog FWHM / Δlog λ; se da la mediana con un intervalo bootstrap del 95 %. Longitudes "
+        "de onda centrales de la tabla de OSIRIS+: "
+        + ", ".join(f"{name} {_num(nm, 1)} nm" for name, nm in FILTER_WAVELENGTH_NM.items())
+        + ".",
+        "",
+    ]
+    if exponents:
+        lines += _exponent_rows(exponents)
+    else:
+        lines.append("No hay suficientes parejas de filtros distintos cercanas en el tiempo.")
+    if check is not None:
+        short, long = check.short_filter, check.long_filter
+        lines += [
+            "",
+            f"Solo {long} frente a {short} ({check.n_pairs} parejas): cociente observado "
+            f"{_num(check.observed_ratio, 3)} ± {_num(check.observed_error, 3)}, esperado "
+            f"{_num(check.expected_ratio, 3)}. Entre estos dos filtros el efecto esperado es de "
+            "un 4,5 %, menor que el cambio de la turbulencia entre dos fotogramas.",
+        ]
+    return lines
 
 
 def _correlation_section(items: Sequence[Correlation]) -> list[str]:
@@ -569,6 +599,21 @@ def write_report(
     out_dir.mkdir(parents=True, exist_ok=True)
     fits = fit_airmass(frames)
     check = wavelength_check(frames)
+    pairs = exponent_pairs(frames)
+    groups: list[tuple[str, list[ExponentPair]]] = [("todas las noches", list(pairs))]
+    groups += [
+        (f"la noche {night}", [p for p in pairs if p.night == night])
+        for night in sorted({p.night for p in pairs})
+    ]
+    groups += [
+        (f"{a} y {b}", [p for p in pairs if (p.short_filter, p.long_filter) == (a, b)])
+        for a, b in sorted({(p.short_filter, p.long_filter) for p in pairs})
+    ]
+    exponents = [
+        summary
+        for label, members in groups
+        if (summary := summarise_exponent(label, members)) is not None
+    ]
     corr = correlations(frames)
     plot_airmass(frames, fits, out_dir / "fwhm_airmass.png")
     plot_time(frames, out_dir / "fwhm_time.png")
@@ -621,7 +666,7 @@ def write_report(
         "",
         "## Dependencia con la longitud de onda",
         "",
-        *_wavelength_section(check),
+        *_wavelength_section(check, exponents),
         "",
         "## Condiciones de la cabecera (exploratorio)",
         "",

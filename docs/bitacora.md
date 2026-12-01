@@ -216,3 +216,46 @@ El autor aceptó la sección 5.6 y las decisiones 13 a 15 (2026-12-01), y pidió
 
 **Revisión:**
 <!-- Pendiente del autor -->
+
+## Paso 7: longitud de onda con cuatro filtros (2026-12-01)
+
+**Implementación:**
+- **Búsqueda de datos.** El CSV del archivo no trae el filtro. Para no descargar los 371 productos enteros (unos 2,5 GB), se leyó solo la cabecera de cada uno: se empieza la descarga, se descomprime hasta la línea `END` y se corta la conexión. El servidor no admite descargas parciales. En total se leyeron unos 6 MB.
+  - Resultado: 147 fotogramas en z, 104 en r, 72 en i, 38 en g y 10 sin filtro.
+  - Hay tres bloques con varios filtros la misma noche (SPEC 4.2).
+- **Exploración antes de programar.** Primero se ajustó log(FWHM al cénit) frente a log(λ) con un nivel y una deriva lineal por noche: −0,39 (de −0,45 a −0,33). Pero en la noche del 15 de julio los filtros van en tandas seguidas, el filtro y la hora están mezclados, y el resultado dependía del modelo de deriva (sin deriva, −0,28). Por eso se eligió un método que no necesita modelo de deriva: **parejas de fotogramas de filtros distintos con menos de 10 minutos de diferencia**. Con los tres bloques nuevos da −0,37 (de −0,43 a −0,30) con 33 parejas, y las dos noches de julio coinciden entre sí.
+- **Código:**
+  - `FILTER_WAVELENGTH_NM` incluye g (481,5 nm) y r (641,0 nm), de la misma tabla de OSIRIS+;
+  - `exponent_pairs` y `summarise_exponent` en `analysis.py`, con mediana e intervalo bootstrap del 95 % con semilla fija;
+  - una tabla nueva en el informe, para todas las noches, por noche y por pareja de filtros. Se mantiene el cociente z/i del paso 5.
+- **Tests con respuesta conocida:**
+  - una secuencia g, r, i, z que sigue exactamente λ^−0,2 da −0,2 en cada pareja;
+  - con λ^−0,4 y una deriva de la turbulencia del 0,5 % por fotograma, la mediana queda a menos de 0,05;
+  - sin parejas cercanas o con un filtro desconocido no hay resultado.
+
+  101 tests en total.
+- **Todo el análisis se repitió con los 239 fotogramas.**
+  - Medidos: 220.
+  - Marcados: 45, de ellos 20 nuevos. Diez no tienen filtro en la cabecera (todas las ruedas en `OPEN`), y nueve tienen muy pocas estrellas útiles porque el campo del 26 de marzo es pobre: una galaxia a alta latitud galáctica.
+  - Se revisaron los motivos de los 20 y las miniaturas de cuatro.
+- **Resultados de la longitud de onda (48 parejas, todas las noches):**
+
+  | Parejas de | Parejas | Exponente (IC 95 %) |
+  |---|---|---|
+  | Todas las noches | 48 | −0,31 (−0,37 a −0,18) |
+  | Noche del 8 de julio | 14 | −0,38 (−0,52 a −0,29) |
+  | Noche del 15 de julio | 16 | −0,37 (−0,50 a −0,26) |
+  | Noche del 19 de julio (solo i y z) | 12 | −0,10 (−0,26 a 0,05) |
+  | g y z | 7 | −0,31 (−0,43 a −0,15) |
+  | i y z | 22 | −0,10 (−0,30 a 0,03) |
+
+  - **El efecto existe.** El intervalo de todas las noches excluye el 0 e incluye el −0,2 de Kolmogorov.
+  - Solo con i y z no se veía porque el efecto esperado (4,5 %) es menor que el cambio de la turbulencia entre dos fotogramas. Con g y z, el doble de longitud de onda, se ve.
+  - En las dos noches con más parejas es más pronunciado (−0,38 y −0,37). Eso sería compatible con una escala externa de la turbulencia finita, que reduce más la FWHM en longitudes de onda largas, pero no se ha comprobado.
+- **Lo que cambia en los resultados anteriores:**
+  - masa de aire: Sloan i 0,77 (de 0,49 a 1,04) y Sloan z 0,68 (de 0,37 a 0,99), las dos compatibles con 0,6;
+  - en g y r la masa de aire apenas varía (de 1,08 a 1,28) y su ajuste no tiene sentido;
+  - forma en el campo: con 147 fotogramas de cinco noches, el estiramiento sigue siendo común a todo el campo y sin patrón radial, y la dirección cambia de una noche a otra. Ahora el marco que mejor agrupa es el del telescopio (rotador o elevación con un signo, 26°) en lugar del detector (38°). Como la preferencia cambió al añadir noches, la evidencia es débil. La elipticidad común crece con la elevación (ρ = 0,50 mezclando noches).
+
+**Revisión:**
+<!-- Pendiente del autor -->
