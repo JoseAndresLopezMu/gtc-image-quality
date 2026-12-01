@@ -2,6 +2,8 @@
 
 Herramienta de línea de comandos que mide la calidad de imagen de OSIRIS+ en el Gran Telescopio Canarias (GTC) con datos reales de su archivo público. Para cada fotograma mide la FWHM, la elipticidad, el fondo del cielo y la saturación. Marca los fotogramas dudosos con un motivo explicable y relaciona la calidad medida con la masa de aire, el filtro y las condiciones que registra la cabecera.
 
+**Panel interactivo con los resultados:** [huggingface.co/spaces/JoseAndresLopez/gtc-image-quality](https://huggingface.co/spaces/JoseAndresLopez/gtc-image-quality). Permite filtrar por noche y filtro, ver el mapa de FWHM y elipticidad de las estrellas de cada fotograma, y las miniaturas y los motivos de los fotogramas marcados.
+
 La especificación está en [docs/SPEC.md](docs/SPEC.md) y el registro de cada paso, con los errores y las decisiones, en [docs/bitacora.md](docs/bitacora.md).
 
 ## Resultados
@@ -32,7 +34,7 @@ uv run gtc-iq report  --frames results/frames.csv --qc results/qc.csv --config c
                       --manifest data/manifest.csv --data data/raw --out reports/
 ```
 
-El informe queda en `reports/report.md`. Con el mismo manifiesto, el informe sale idéntico byte a byte. Para usar otros bloques del archivo, `gtc-iq manifest` construye el manifiesto a partir del CSV que exporta el formulario de búsqueda (sección 8 de la SPEC).
+El informe queda en `reports/report.md`. El panel se prepara con `uv run python space/build.py --out <carpeta>`: copia las tablas y las figuras (nunca los FITS) y genera un Space estático que ejecuta `space/app.py` en el navegador con stlite. Con el mismo manifiesto, el informe sale idéntico byte a byte. Para usar otros bloques del archivo, `gtc-iq manifest` construye el manifiesto a partir del CSV que exporta el formulario de búsqueda (sección 8 de la SPEC).
 
 ## Cómo lo construí
 

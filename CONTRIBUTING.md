@@ -25,6 +25,9 @@ src/gtc_iq/
   analysis.py    # Pendiente frente a masa de aire, cociente entre filtros y correlaciones (SPEC 5.5)
   report.py      # Informe Markdown y gráficos
   cli.py         # Typer: manifest, fetch, index, measure, qc, report
+space/
+  app.py         # Panel de Streamlit sobre los resultados publicados (no mide nada)
+  build.py       # Monta el Space estático de Hugging Face (stlite) con tablas y figuras
 config.yaml      # Umbrales de QC usados en el informe
 tests/
 data/            # CSV del archivo y manifest.csv versionados; los FITS (raw/, sample/) no

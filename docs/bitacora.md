@@ -140,3 +140,26 @@ Las miniaturas no permiten decir si hay nubes: sin flat, el fondo de los fotogra
 **Revisión:** acepté las decisiones 10 a 12 de la SPEC (dos ajustes frente a la masa de aire, opciones nuevas de la CLI y longitudes de onda de la web del GTC).
 
 **Al revisar:** en el gráfico de masa de aire los fotogramas marcados llevaban borde negro sin explicarlo en la leyenda; se añadió.
+
+## Panel en Hugging Face (2026-12-01)
+
+**Implementación:**
+- `space/app.py`: un panel de Streamlit que solo lee resultados ya calculados (`frames.csv`, `qc.csv`, `stars.csv` y las figuras del informe). Tiene cinco pestañas:
+  - resumen;
+  - análisis, con las figuras del informe;
+  - explorar fotogramas, con filtros por noche y por filtro, la FWHM a lo largo de cada noche y el **mapa en el campo** de cada fotograma: posición de cada estrella coloreada por FWHM o elipticidad, y FWHM mediana del tercio central frente al exterior;
+  - control de calidad, con los motivos y las miniaturas;
+  - método.
+- `space/build.py` monta el Space: copia las tablas y las figuras, reduce `stars.csv` a las columnas que se usan (gzip con la fecha fija, para que el resultado sea idéntico entre ejecuciones) y genera `index.html`. Nunca copia los FITS.
+- Hugging Face exige ahora una suscripción de pago para los Spaces con Docker o Gradio. Por eso el Space es **estático**: `index.html` carga stlite 1.12.2, que ejecuta Streamlit 1.65 en el navegador con Pyodide, y el código del panel es el mismo. Publicado en https://huggingface.co/spaces/JoseAndresLopez/gtc-image-quality.
+- **Comprobaciones:**
+  - con el modo de pruebas de Streamlit: todas las pestañas sin excepciones, cambio de color del mapa y los 25 fotogramas marcados;
+  - en Chromium sin interfaz, primero en local y después en el Space publicado: sin errores en la consola.
+- **Errores encontrados al probar:**
+  - el panel contaba 132 fotogramas medidos y no 128, porque 4 tienen estado "ok" pero ninguna estrella útil. Ahora solo cuentan los que tienen FWHM, igual que en el informe;
+  - `use_container_width` está obsoleto;
+  - el eje de tiempo iba de marzo a julio y no dejaba ver nada. Ahora usa la hora UT de la noche y las noches se superponen;
+  - el fotograma que salía por defecto tenía 17 estrellas. Ahora se ordenan por número de estrellas.
+
+**Revisión:**
+<!-- Pendiente del autor -->
